@@ -110,7 +110,9 @@ defmodule CapcutMcp.Tools.AddClip do
         "rotation" => 0.0,
         "scale" => %{"x" => 1.0, "y" => 1.0},
         "transform" => %{"x" => 0.0, "y" => 0.0}
-      }
+      },
+      "uniform_scale" => %{"on" => true, "value" => 1.0},
+      "common_keyframes" => []
     }
   end
 
