@@ -87,14 +87,10 @@ defmodule CapcutMcp.MCP.Server do
     {:stop, reason, state}
   end
 
-  # Tag every log emitted downstream with the MCP request id + method so we can
-  # `grep mcp_request_id=42` across the whole pipeline, including tool code.
+  # Tag every log emitted downstream with the request id so we can
+  # `grep request_id=42` across the whole pipeline, including tool code.
   defp set_request_metadata(%{} = msg) do
-    Logger.metadata(
-      mcp_request_id: Map.get(msg, "id"),
-      mcp_method: Map.get(msg, "method")
-    )
-
+    Logger.metadata(request_id: Map.get(msg, "id"))
     :ok
   end
 end

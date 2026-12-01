@@ -7,11 +7,10 @@ config :logger, level: :info
 
 config :logger, :default_handler, config: [type: :standard_error]
 
-# Only the request id as metadata: the per-call line already names the tool,
-# and mcp_request_id would repeat request_id. Every other line logged during a
-# tool call is still tagged with its request.
+# Every line logged while handling a request carries its id (and, inside a
+# tool call, the tool name), e.g. "request_id=42 tool=add_text result=ok".
 config :logger, :default_formatter,
-  metadata: [:request_id],
+  metadata: [:request_id, :tool],
   format: "$time [$level] $metadata$message\n"
 
 if config_env() == :test do
