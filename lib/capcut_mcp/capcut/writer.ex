@@ -1,10 +1,18 @@
 defmodule CapcutMcp.CapCut.Writer do
   @moduledoc "Writes CapCut project data to the local filesystem, with backup on overwrite."
 
-  @doc "Writes draft_content.json atomically; backs up existing file to .bak first."
-  @spec write_draft(String.t(), map()) :: :ok | {:error, term()}
-  def write_draft(draft_path, content) do
-    json_file = Path.join(draft_path, "draft_content.json")
+  alias CapcutMcp.CapCut.PathUtil
+
+  @doc """
+  Writes the draft JSON atomically; backs up an existing file to `.bak` first.
+
+  `filename` is the draft file the project uses (see
+  `CapcutMcp.CapCut.Reader.draft_file/2`) and defaults to the host
+  platform's name for new projects.
+  """
+  @spec write_draft(String.t(), map(), String.t()) :: :ok | {:error, term()}
+  def write_draft(draft_path, content, filename \\ PathUtil.draft_filename()) do
+    json_file = Path.join(draft_path, filename)
 
     with {:ok, encoded} <- Jason.encode(content),
          do: atomic_write(json_file, encoded, backup: true)

@@ -58,7 +58,7 @@ defmodule CapcutMcp.CapCut.ProjectStore do
   @doc """
   Like `get_project/1` but returns the `ProjectMeta` (from `root_meta_info.json`)
   alongside the draft map. Tools that render project identity should use this —
-  `draft_content.json`'s internal `"id"` and `"name"` can diverge from what the
+  the draft file's internal `"id"` and `"name"` can diverge from what the
   manifest says, and only the manifest's values are stable addresses.
   """
   @spec get_project_with_meta(String.t()) ::
@@ -145,7 +145,7 @@ defmodule CapcutMcp.CapCut.ProjectStore do
   def handle_call({:update_project, id, draft}, _from, state) do
     with {:ok, root} <- require_root_path(state),
          {:ok, {path, meta}} <- ensure_path_with_meta(id, root),
-         :ok <- Writer.write_draft(path, draft) do
+         :ok <- Writer.write_draft(path, draft, target_draft_file(path, meta)) do
       cache_put(id, path, meta, draft, :update)
       {:reply, :ok, state}
     else
@@ -195,7 +195,8 @@ defmodule CapcutMcp.CapCut.ProjectStore do
           name: name,
           path: project_path,
           modified_at: System.os_time(:microsecond),
-          duration_ms: 0
+          duration_ms: 0,
+          json_file: PathUtil.draft_filename()
         }
 
         cache_put(id, project_path, meta, draft_map, :create)
@@ -287,12 +288,18 @@ defmodule CapcutMcp.CapCut.ProjectStore do
   defp load_project(id, root_path) do
     with {:ok, projects} <- Reader.list_projects(root_path),
          %ProjectMeta{path: path} = meta <- Enum.find(projects, &(&1.id == id)),
-         {:ok, draft} <- Reader.read_draft(path) do
+         {:ok, draft} <- Reader.read_draft(path, meta.json_file) do
       {:ok, {path, meta, draft}}
     else
       nil -> {:error, :not_found}
       error -> error
     end
+  end
+
+  # Write back to the file CapCut loads for this project; only a project
+  # whose draft file vanished falls back to the platform default.
+  defp target_draft_file(path, %ProjectMeta{json_file: json_file}) do
+    Reader.draft_file(path, json_file) || PathUtil.draft_filename()
   end
 
   defp update_root_meta(root_path, id, name, project_path) do

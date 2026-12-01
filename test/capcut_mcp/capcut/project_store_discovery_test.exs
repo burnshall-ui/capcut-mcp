@@ -1,7 +1,7 @@
 defmodule CapcutMcp.CapCut.ProjectStoreDiscoveryTest do
   @moduledoc """
   Covers the cold-start path where no `:root_path` is passed and neither
-  `CAPCUT_PATH` nor a real `LOCALAPPDATA\\CapCut\\...` folder are available.
+  `CAPCUT_PATH` nor a real Windows or macOS CapCut folder is available.
   The server must still boot and surface a friendly error from each tool-call
   entry point.
   """
@@ -13,13 +13,17 @@ defmodule CapcutMcp.CapCut.ProjectStoreDiscoveryTest do
   setup do
     previous_env = Application.get_env(:capcut_mcp, :capcut_path)
     previous_localappdata = System.get_env("LOCALAPPDATA")
+    previous_home = System.get_env("HOME")
 
     Application.delete_env(:capcut_mcp, :capcut_path)
     System.delete_env("LOCALAPPDATA")
+    # Keep a real ~/Movies/CapCut on a developer Mac out of the cold-start path.
+    System.put_env("HOME", "/nonexistent/capcut-mcp-test-home")
 
     on_exit(fn ->
       restore_app_env(:capcut_path, previous_env)
       restore_env("LOCALAPPDATA", previous_localappdata)
+      restore_env("HOME", previous_home)
     end)
 
     :ok

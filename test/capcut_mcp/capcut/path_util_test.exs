@@ -33,24 +33,35 @@ defmodule CapcutMcp.CapCut.PathUtilTest do
     end
   end
 
-  describe "draft_json_file/1" do
+  describe "draft_json_file/2 on Windows" do
     test "produces the CapCut-native 'forward slashes, trailing backslash' shape" do
-      assert PathUtil.draft_json_file("C:/Users/u/Projects/MyClip") ==
+      assert PathUtil.draft_json_file("C:/Users/u/Projects/MyClip", :windows) ==
                "C:/Users/u/Projects/MyClip\\draft_content.json"
     end
 
     test "normalizes a Windows-native folder path before appending the backslash+filename" do
-      assert PathUtil.draft_json_file("C:\\Users\\u\\Projects\\MyClip") ==
+      assert PathUtil.draft_json_file("C:\\Users\\u\\Projects\\MyClip", :windows) ==
                "C:/Users/u/Projects/MyClip\\draft_content.json"
     end
 
     test "result has exactly one backslash and it sits right before the filename" do
-      path = PathUtil.draft_json_file("C:\\a\\b\\c")
+      path = PathUtil.draft_json_file("C:\\a\\b\\c", :windows)
 
       assert String.ends_with?(path, "\\draft_content.json")
       # The backslash count in the final path must be 1 — anything else means
       # we leaked separator weirdness into the manifest.
       assert path |> String.graphemes() |> Enum.count(&(&1 == "\\")) == 1
+    end
+  end
+
+  describe "draft_json_file/2 on macOS" do
+    test "is a pure forward-slash path to draft_info.json" do
+      assert PathUtil.draft_json_file("/Users/u/Movies/CapCut/MyClip", :macos) ==
+               "/Users/u/Movies/CapCut/MyClip/draft_info.json"
+    end
+
+    test "contains no backslashes" do
+      refute String.contains?(PathUtil.draft_json_file("/a/b/c", :macos), "\\")
     end
   end
 

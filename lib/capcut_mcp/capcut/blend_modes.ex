@@ -130,9 +130,24 @@ defmodule CapcutMcp.CapCut.BlendModes do
     result
   end
 
+  # Windows keeps one folder per installed CapCut version under
+  # `%LOCALAPPDATA%\\CapCut\\Apps\\<version>\\Resources\\MixMode`. macOS ships a
+  # single app bundle with `Contents/Resources/MixMode` directly, so try that
+  # flat layout first and fall back to the version scan.
   defp find_mix_mode_dir do
-    with {:ok, apps_path} <- apps_path(),
-         {:ok, entries} <- list_apps_entries(apps_path),
+    with {:ok, apps_path} <- apps_path() do
+      flat_dir = Path.join(apps_path, "MixMode")
+
+      if File.regular?(Path.join(flat_dir, "MixMode.json")) do
+        {:ok, flat_dir}
+      else
+        find_versioned_mix_mode_dir(apps_path)
+      end
+    end
+  end
+
+  defp find_versioned_mix_mode_dir(apps_path) do
+    with {:ok, entries} <- list_apps_entries(apps_path),
          {:ok, version_dir} <- pick_latest_version(apps_path, entries) do
       verify_mix_mode_dir(apps_path, version_dir)
     end
@@ -205,9 +220,23 @@ defmodule CapcutMcp.CapCut.BlendModes do
       present_env?("LOCALAPPDATA") ->
         {:ok, Path.join([System.fetch_env!("LOCALAPPDATA"), "CapCut", "Apps"])}
 
+      File.dir?(macos_apps_path()) ->
+        {:ok, macos_apps_path()}
+
       true ->
-        {:error, "CapCut apps directory not configured. Set CAPCUT_APPS_PATH or LOCALAPPDATA."}
+        {:error,
+         "CapCut apps directory not configured. Set CAPCUT_APPS_PATH or LOCALAPPDATA, " <>
+           "or install CapCut to /Applications on macOS."}
     end
+  end
+
+  # Overridable so tests never depend on a real /Applications/CapCut.app.
+  defp macos_apps_path do
+    Application.get_env(
+      :capcut_mcp,
+      :macos_apps_path,
+      "/Applications/CapCut.app/Contents/Resources"
+    )
   end
 
   defp latest_version_dir(entries) do
