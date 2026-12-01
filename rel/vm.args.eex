@@ -1,0 +1,6 @@
+## stdin carries the JSON-RPC requests, so it must reach StdinReader and not
+## an Erlang shell. Same stdio behaviour as `mix run --no-halt`.
+-noshell
+
+## No break handler: a stray Ctrl+C byte on stdin must not open the BREAK menu.
++Bd

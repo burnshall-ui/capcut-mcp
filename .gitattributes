@@ -1,0 +1,4 @@
+# Windows batch files need CRLF, shell scripts need LF, whatever the
+# checkout platform does by default.
+*.bat text eol=crlf
+*.sh  text eol=lf
