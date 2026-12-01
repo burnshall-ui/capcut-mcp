@@ -170,6 +170,27 @@ defmodule CapcutMcp.CapCut.ProjectStoreTest do
   end
 
   @tag :tmp_dir
+  test "edits saved by CapCut are picked up instead of being overwritten",
+       %{project_id: id, project_path: path} do
+    {:ok, _cached} = ProjectStore.get_project(id)
+
+    # The user changes the project in CapCut and saves.
+    file = Path.join(path, "draft_content.json")
+
+    capcut_version =
+      file |> File.read!() |> Jason.decode!() |> Map.put("tracks", [%{"id" => "T"}])
+
+    File.write!(file, Jason.encode!(capcut_version))
+
+    assert {:ok, %{"tracks" => [%{"id" => "T"}]} = seen} = ProjectStore.get_project(id)
+
+    :ok = ProjectStore.update_project(id, Map.put(seen, "name", "Via MCP"))
+
+    assert %{"tracks" => [%{"id" => "T"}], "name" => "Via MCP"} =
+             file |> File.read!() |> Jason.decode!()
+  end
+
+  @tag :tmp_dir
   test "create_project never reuses a folder, so same-named projects stay separate",
        %{tmp: tmp} do
     {:ok, first} = ProjectStore.create_project(%{"name" => "Reel"})
