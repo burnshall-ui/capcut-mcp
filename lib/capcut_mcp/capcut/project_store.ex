@@ -330,7 +330,8 @@ defmodule CapcutMcp.CapCut.ProjectStore do
   # cannot be parsed (CapCut mid-write, a hand edit) must stop the write:
   # rebuilding the file from scratch would drop every other project from
   # CapCut's list.
-  @spec read_root_meta(Path.t()) :: {:ok, map()} | {:error, term()}
+  @spec read_root_meta(Path.t()) ::
+          {:ok, map()} | {:error, :invalid_root_meta | {:root_meta_unreadable, File.posix()}}
   defp read_root_meta(root_path) do
     with {:ok, content} <- File.read(Path.join(root_path, "root_meta_info.json")),
          {:ok, %{} = data} <- Jason.decode(content) do

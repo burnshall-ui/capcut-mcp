@@ -51,7 +51,8 @@ defmodule CapcutMcp.Telemetry do
   @doc false
   def handle_event([:capcut_mcp, :tool, :execute, :stop], %{duration: duration}, meta, _cfg) do
     Logger.info(fn ->
-      "tool=#{meta.tool} result=#{meta.result} duration=#{format_ms(duration)}ms"
+      # The tool name comes from Logger metadata (set by the dispatcher).
+      "result=#{meta.result} duration=#{format_ms(duration)}ms"
     end)
   end
 
@@ -62,7 +63,7 @@ defmodule CapcutMcp.Telemetry do
         _cfg
       ) do
     Logger.error(fn ->
-      "tool=#{meta.tool} crashed kind=#{meta.kind} duration=#{format_ms(duration)}ms"
+      "crashed kind=#{meta.kind} duration=#{format_ms(duration)}ms"
     end)
   end
 
