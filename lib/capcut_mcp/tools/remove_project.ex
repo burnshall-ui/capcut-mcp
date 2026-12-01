@@ -45,6 +45,11 @@ defmodule CapcutMcp.Tools.RemoveProject do
            "points outside the configured CapCut root. Retry with keep_files=true or fix " <>
            "the manifest entry by hand."}
 
+      {:error, {:folder_shared, other}} ->
+        {:error,
+         "Refusing to delete the folder of project #{id}: project #{inspect(other)} uses " <>
+           "the same folder. Retry with keep_files=true to remove only the list entry."}
+
       {:error, reason} ->
         {:error, "Failed to remove project #{id}: #{inspect(reason)}"}
     end

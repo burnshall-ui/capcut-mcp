@@ -183,13 +183,14 @@ defmodule CapcutMcp.CapCut.ProjectStore do
              width: Map.get(params, "width", 1920),
              height: Map.get(params, "height", 1080),
              fps: Map.get(params, "fps", 30.0)
-           ) do
+           ),
+         {:ok, manifest} <- read_root_meta(root) do
       draft_map = Draft.to_json(draft)
-      project_path = Path.join(root, sanitize_dir_name(name))
+      project_path = unique_project_path(root, sanitize_dir_name(name))
 
       with :ok <- File.mkdir_p(project_path),
            :ok <- Writer.write_draft(project_path, draft_map),
-           :ok <- update_root_meta(root, id, name, project_path) do
+           :ok <- add_root_meta_entry(root, manifest, id, name, project_path) do
         meta = %ProjectMeta{
           id: id,
           name: name,
@@ -302,17 +303,36 @@ defmodule CapcutMcp.CapCut.ProjectStore do
     Reader.draft_file(path, json_file) || PathUtil.draft_filename()
   end
 
-  defp update_root_meta(root_path, id, name, project_path) do
-    meta_file = Path.join(root_path, "root_meta_info.json")
+  # A missing manifest means a fresh CapCut root. Anything that exists but
+  # cannot be parsed (CapCut mid-write, a hand edit) must stop the write:
+  # rebuilding the file from scratch would drop every other project from
+  # CapCut's list.
+  @spec read_root_meta(Path.t()) :: {:ok, map()} | {:error, term()}
+  defp read_root_meta(root_path) do
+    with {:ok, content} <- File.read(Path.join(root_path, "root_meta_info.json")),
+         {:ok, %{} = data} <- Jason.decode(content) do
+      {:ok, data}
+    else
+      {:error, :enoent} -> {:ok, %{}}
+      {:ok, _not_an_object} -> {:error, :invalid_root_meta}
+      {:error, %Jason.DecodeError{}} -> {:error, :invalid_root_meta}
+      {:error, reason} -> {:error, {:root_meta_unreadable, reason}}
+    end
+  end
 
-    existing =
-      with {:ok, content} <- File.read(meta_file),
-           {:ok, data} when is_map(data) <- Jason.decode(content) do
-        data
-      else
-        _ -> %{}
-      end
+  # Never reuse a folder: two projects sharing one overwrite each other's
+  # draft, and removing one deletes the other's files.
+  defp unique_project_path(root, dir_name) do
+    1
+    |> Stream.iterate(&(&1 + 1))
+    |> Stream.map(fn
+      1 -> Path.join(root, dir_name)
+      n -> Path.join(root, "#{dir_name}_#{n}")
+    end)
+    |> Enum.find(&(not File.exists?(&1)))
+  end
 
+  defp add_root_meta_entry(root_path, existing, id, name, project_path) do
     fold_path = PathUtil.to_forward(project_path)
 
     new_entry =
@@ -340,7 +360,7 @@ defmodule CapcutMcp.CapCut.ProjectStore do
 
     updated = Map.put(updated, "draft_ids", length(updated["all_draft_store"]))
 
-    Writer.write_root_meta(root_path, updated)
+    Writer.write_root_meta(root_path, updated, backup: true)
   end
 
   @spec do_remove_project(Path.t(), String.t(), keyword()) ::
@@ -351,7 +371,9 @@ defmodule CapcutMcp.CapCut.ProjectStore do
     with {:ok, content} <- File.read(meta_file),
          {:ok, data} when is_map(data) <- Jason.decode(content),
          {:ok, entry, remaining} <- extract_entry(data, id),
-         :ok <- maybe_delete_folder(entry, root, Keyword.get(opts, :keep_files, false)) do
+         keep_files? = Keyword.get(opts, :keep_files, false),
+         :ok <- ensure_folder_not_shared(entry, remaining, keep_files?),
+         :ok <- maybe_delete_folder(entry, root, keep_files?) do
       Writer.write_root_meta(root, apply_remaining(data, remaining), backup: true)
     end
   end
@@ -376,6 +398,29 @@ defmodule CapcutMcp.CapCut.ProjectStore do
     |> Map.put("all_draft_store", remaining)
     |> Map.put("draft_ids", length(remaining))
   end
+
+  # Older versions could give two projects the same folder. Deleting it for
+  # one of them would silently destroy the other.
+  defp ensure_folder_not_shared(_entry, _remaining, true), do: :ok
+
+  defp ensure_folder_not_shared(%{"draft_fold_path" => path}, remaining, false)
+       when is_binary(path) do
+    key = folder_key(path)
+
+    case Enum.find(remaining, &(folder_key(&1["draft_fold_path"]) == key)) do
+      nil -> :ok
+      other -> {:error, {:folder_shared, other["draft_name"] || other["draft_id"]}}
+    end
+  end
+
+  defp ensure_folder_not_shared(_entry, _remaining, false), do: :ok
+
+  defp folder_key(path) when is_binary(path) do
+    key = path |> PathUtil.to_forward() |> Path.expand()
+    if match?({:win32, _}, :os.type()), do: String.downcase(key), else: key
+  end
+
+  defp folder_key(_), do: nil
 
   defp maybe_delete_folder(_entry, _root, true), do: :ok
 
