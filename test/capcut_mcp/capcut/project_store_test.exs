@@ -1,7 +1,7 @@
 defmodule CapcutMcp.CapCut.ProjectStoreTest do
   use ExUnit.Case
 
-  alias CapcutMcp.CapCut.{ManifestSchema, PathUtil, ProjectMeta, ProjectStore}
+  alias CapcutMcp.CapCut.{ManifestSchema, PathUtil, ProjectMeta, ProjectStore, Reader}
 
   setup %{tmp_dir: tmp} do
     project_id = "TEST-001"
@@ -167,6 +167,74 @@ defmodule CapcutMcp.CapCut.ProjectStoreTest do
              mac_path |> Path.join("draft_info.json") |> File.read!() |> Jason.decode!()
 
     refute File.exists?(Path.join(mac_path, "draft_content.json"))
+  end
+
+  @tag :tmp_dir
+  test "create_project never reuses a folder, so same-named projects stay separate",
+       %{tmp: tmp} do
+    {:ok, first} = ProjectStore.create_project(%{"name" => "Reel"})
+    {:ok, draft} = ProjectStore.get_project(first)
+    :ok = ProjectStore.update_project(first, Map.put(draft, "marker", "first"))
+
+    {:ok, second} = ProjectStore.create_project(%{"name" => "Reel"})
+    {:ok, projects} = ProjectStore.list_projects()
+    paths = Map.new(projects, &{&1.id, &1.path})
+
+    assert paths[first] == Path.join(tmp, "Reel")
+    assert paths[second] == Path.join(tmp, "Reel_2")
+
+    assert {:ok, %{"marker" => "first"}} =
+             Reader.read_draft(paths[first])
+  end
+
+  @tag :tmp_dir
+  test "create_project does not reuse a folder CapCut created outside the manifest",
+       %{project_path: existing_path} do
+    {:ok, before} = File.read(Path.join(existing_path, "draft_content.json"))
+
+    {:ok, id} = ProjectStore.create_project(%{"name" => Path.basename(existing_path)})
+    {:ok, %{meta: meta}} = ProjectStore.get_project_with_meta(id)
+
+    assert meta.path == existing_path <> "_2"
+    assert File.read!(Path.join(existing_path, "draft_content.json")) == before
+  end
+
+  @tag :tmp_dir
+  test "create_project leaves an unparsable root_meta_info.json alone", %{tmp: tmp} do
+    meta_file = Path.join(tmp, "root_meta_info.json")
+    # e.g. CapCut is in the middle of writing it
+    File.write!(meta_file, ~s({"all_draft_store":[{"draft_id":"X","draft_na))
+
+    assert {:error, :invalid_root_meta} = ProjectStore.create_project(%{"name" => "Fresh"})
+    assert File.read!(meta_file) == ~s({"all_draft_store":[{"draft_id":"X","draft_na)
+    refute File.exists?(Path.join(tmp, "Fresh"))
+  end
+
+  @tag :tmp_dir
+  test "create_project backs up the manifest before changing it", %{tmp: tmp} do
+    meta_file = Path.join(tmp, "root_meta_info.json")
+    before = File.read!(meta_file)
+
+    {:ok, _} = ProjectStore.create_project(%{"name" => "Backup Probe"})
+
+    assert File.read!(meta_file <> ".bak") == before
+  end
+
+  @tag :tmp_dir
+  test "remove_project refuses to delete a folder another project still uses",
+       %{project_id: id, project_path: path, tmp: tmp} do
+    meta_file = Path.join(tmp, "root_meta_info.json")
+    meta = meta_file |> File.read!() |> Jason.decode!()
+    twin = %{"draft_id" => "TWIN", "draft_name" => "Twin", "draft_fold_path" => path}
+    File.write!(meta_file, Jason.encode!(Map.update!(meta, "all_draft_store", &[twin | &1])))
+    before = File.read!(meta_file)
+
+    assert {:error, {:folder_shared, "Twin"}} = ProjectStore.remove_project(id)
+    assert File.dir?(path)
+    assert File.read!(meta_file) == before
+
+    assert :ok = ProjectStore.remove_project(id, keep_files: true)
+    assert File.dir?(path)
   end
 
   @tag :tmp_dir

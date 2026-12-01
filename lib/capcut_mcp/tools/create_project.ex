@@ -31,8 +31,17 @@ defmodule CapcutMcp.Tools.CreateProject do
   @impl true
   def execute(args) do
     case ProjectStore.create_project(args) do
-      {:ok, id} -> {:ok, id}
-      {:error, reason} -> {:error, "Failed to create project: #{inspect(reason)}"}
+      {:ok, id} ->
+        {:ok, id}
+
+      {:error, :invalid_root_meta} ->
+        {:error,
+         "Failed to create project: CapCut's project list (root_meta_info.json) could not " <>
+           "be parsed — CapCut may be saving it right now. Nothing was changed; try again " <>
+           "in a moment."}
+
+      {:error, reason} ->
+        {:error, "Failed to create project: #{inspect(reason)}"}
     end
   end
 end

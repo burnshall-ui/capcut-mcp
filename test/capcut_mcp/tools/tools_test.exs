@@ -186,15 +186,24 @@ defmodule CapcutMcp.ToolsTest do
   end
 
   @tag :tmp_dir
-  test "CreateProject.execute returns formatted error when directory cannot be created",
+  test "CreateProject.execute picks a free folder when the name is taken by a file",
        %{tmp_dir: tmp} do
-    # Place a plain file where the sanitized project directory would go —
-    # mkdir_p then fails with :enotdir / :eexist and the tool surfaces it.
     conflict = Path.join(tmp, "Conflict_Project")
     File.write!(conflict, "blocking")
 
-    assert {:error, msg} = CreateProject.execute(%{"name" => "Conflict Project"})
+    assert {:ok, id} = CreateProject.execute(%{"name" => "Conflict Project"})
+    assert {:ok, %{meta: meta}} = ProjectStore.get_project_with_meta(id)
+    assert meta.path == conflict <> "_2"
+    assert File.read!(conflict) == "blocking"
+  end
+
+  @tag :tmp_dir
+  test "CreateProject.execute explains an unparsable project list", %{tmp_dir: tmp} do
+    File.write!(Path.join(tmp, "root_meta_info.json"), "{not json")
+
+    assert {:error, msg} = CreateProject.execute(%{"name" => "Blocked"})
     assert msg =~ "Failed to create project"
+    assert msg =~ "Nothing was changed"
   end
 
   @tag :tmp_dir
