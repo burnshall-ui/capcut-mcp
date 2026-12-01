@@ -523,6 +523,37 @@ defmodule CapcutMcp.ToolsTest do
   end
 
   @tag :tmp_dir
+  test "text added via AddText can be transformed and faded", %{project_id: id} do
+    {:ok, msg} =
+      AddText.execute(%{
+        "project_id" => id,
+        "content" => "Titel",
+        "start_ms" => 0,
+        "duration_ms" => 2000
+      })
+
+    seg_id =
+      msg
+      |> String.split("\n")
+      |> Enum.find(&(&1 =~ "Segment ID"))
+      |> String.split(": ")
+      |> List.last()
+
+    assert {:ok, _} =
+             SetClipTransform.execute(%{"project_id" => id, "clip_id" => seg_id, "y" => -0.5})
+
+    assert {:ok, _} =
+             SetClipOpacity.execute(%{"project_id" => id, "clip_id" => seg_id, "opacity" => 0.8})
+
+    {:ok, draft} = ProjectStore.get_project(id)
+    seg = draft["tracks"] |> Enum.flat_map(& &1["segments"]) |> Enum.find(&(&1["id"] == seg_id))
+    assert seg["clip"]["transform"]["y"] == -0.5
+    assert seg["clip"]["alpha"] == 0.8
+  end
+
+  # Legacy segments without a `clip` object (e.g. from older drafts) are still
+  # rejected with a clear message instead of being silently patched.
+  @tag :tmp_dir
   test "SetClipTransform.execute rejects text segment without clip", %{project_id: id} do
     assert {:error, msg} =
              SetClipTransform.execute(%{"project_id" => id, "clip_id" => "seg-001", "x" => 0.5})

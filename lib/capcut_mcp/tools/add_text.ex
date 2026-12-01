@@ -98,7 +98,19 @@ defmodule CapcutMcp.Tools.AddText do
       "target_timerange" => %{"start" => start_us, "duration" => duration_us},
       "source_timerange" => %{"start" => 0, "duration" => duration_us},
       "extra_material_refs" => [],
-      "render_index" => 0
+      "render_index" => 0,
+      # CapCut treats text as a visual segment (like video and stickers), so
+      # it carries a `clip` object. Without it set_clip_transform,
+      # set_clip_opacity and position/scale keyframes reject the segment.
+      "clip" => %{
+        "alpha" => 1.0,
+        "flip" => %{"horizontal" => false, "vertical" => false},
+        "rotation" => 0.0,
+        "scale" => %{"x" => 1.0, "y" => 1.0},
+        "transform" => %{"x" => 0.0, "y" => 0.0}
+      },
+      "uniform_scale" => %{"on" => true, "value" => 1.0},
+      "common_keyframes" => []
     }
   end
 
