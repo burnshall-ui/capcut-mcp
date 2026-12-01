@@ -125,7 +125,7 @@ capcut-mcp/
 ```elixir
 config :capcut_mcp,
   capcut_path: System.get_env("CAPCUT_PATH",
-    "C:/Users/tspor/AppData/Local/CapCut/User Data/Projects/com.lveditor.draft")
+    "C:/Users/<you>/AppData/Local/CapCut/User Data/Projects/com.lveditor.draft")
 ```
 
 ---
@@ -141,7 +141,7 @@ Datei: `%APPDATA%\Claude\claude_desktop_config.json`
     "capcut": {
       "command": "mix",
       "args": ["run", "--no-halt"],
-      "cwd": "C:/Users/tspor/Desktop/kram/capcut-mcp"
+      "cwd": "C:/Users/<you>/Desktop/kram/capcut-mcp"
     }
   }
 }
@@ -156,7 +156,7 @@ Datei: `.claude/settings.json` (im capcut-mcp Repo)
     "capcut": {
       "command": "mix",
       "args": ["run", "--no-halt"],
-      "cwd": "C:/Users/tspor/Desktop/kram/capcut-mcp"
+      "cwd": "C:/Users/<you>/Desktop/kram/capcut-mcp"
     }
   }
 }
