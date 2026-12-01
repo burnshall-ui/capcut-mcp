@@ -23,7 +23,7 @@ defmodule CapcutMcp.Tools.GetProject do
 
   @impl true
   def execute(%{"project_id" => id}) do
-    # Name and ID come from root_meta_info.json (the manifest). `draft_content.json`
+    # Name and ID come from root_meta_info.json (the manifest). The draft file
     # has its own internal `"id"` and `"name"` that may diverge for CapCut-native
     # projects — only the manifest's values are the stable address a caller can
     # use to look the project up again.

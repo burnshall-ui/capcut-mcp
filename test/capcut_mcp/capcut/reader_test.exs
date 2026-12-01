@@ -65,7 +65,81 @@ defmodule CapcutMcp.CapCut.ReaderTest do
 
   @tag :tmp_dir
   test "read_draft returns error when file missing", %{tmp_dir: tmp} do
-    assert {:error, _} = Reader.read_draft(tmp)
+    assert {:error, :enoent} = Reader.read_draft(tmp)
+  end
+
+  describe "draft file selection (Windows draft_content.json vs. macOS draft_info.json)" do
+    @tag :tmp_dir
+    test "read_draft falls back to draft_info.json", %{tmp_dir: tmp} do
+      File.write!(Path.join(tmp, "draft_info.json"), Jason.encode!(%{"id" => "mac"}))
+
+      assert Reader.draft_file(tmp) == "draft_info.json"
+      assert {:ok, %{"id" => "mac"}} = Reader.read_draft(tmp)
+    end
+
+    @tag :tmp_dir
+    test "draft_content.json wins when both exist and the manifest says nothing",
+         %{tmp_dir: tmp} do
+      File.write!(Path.join(tmp, "draft_content.json"), Jason.encode!(%{"id" => "content"}))
+      File.write!(Path.join(tmp, "draft_info.json"), Jason.encode!(%{"id" => "info"}))
+
+      assert {:ok, %{"id" => "content"}} = Reader.read_draft(tmp)
+    end
+
+    @tag :tmp_dir
+    test "the manifest's choice wins when that file exists", %{tmp_dir: tmp} do
+      File.write!(Path.join(tmp, "draft_content.json"), Jason.encode!(%{"id" => "content"}))
+      File.write!(Path.join(tmp, "draft_info.json"), Jason.encode!(%{"id" => "info"}))
+
+      assert {:ok, %{"id" => "info"}} = Reader.read_draft(tmp, "draft_info.json")
+    end
+
+    @tag :tmp_dir
+    test "unknown or missing preferred names are ignored", %{tmp_dir: tmp} do
+      File.write!(Path.join(tmp, "draft_content.json"), Jason.encode!(%{"id" => "content"}))
+
+      assert Reader.draft_file(tmp, "../root_meta_info.json") == "draft_content.json"
+      assert Reader.draft_file(tmp, "draft_info.json") == "draft_content.json"
+    end
+
+    @tag :tmp_dir
+    test "a draft that is not a JSON object is rejected", %{tmp_dir: tmp} do
+      File.write!(Path.join(tmp, "draft_content.json"), "[1, 2, 3]")
+
+      assert {:error, :invalid_draft} = Reader.read_draft(tmp)
+    end
+
+    @tag :tmp_dir
+    test "list_projects records the manifest's draft file name", %{tmp_dir: tmp} do
+      entries = [
+        %{
+          "draft_id" => "win",
+          "draft_name" => "Win",
+          "draft_fold_path" => Path.join(tmp, "win"),
+          "draft_json_file" => "C:/x/win\\draft_content.json"
+        },
+        %{
+          "draft_id" => "mac",
+          "draft_name" => "Mac",
+          "draft_fold_path" => Path.join(tmp, "mac"),
+          "draft_json_file" => "/Users/u/mac/draft_info.json"
+        },
+        %{"draft_id" => "none", "draft_name" => "None", "draft_fold_path" => Path.join(tmp, "n")}
+      ]
+
+      File.write!(
+        Path.join(tmp, "root_meta_info.json"),
+        Jason.encode!(%{"all_draft_store" => entries})
+      )
+
+      assert {:ok, projects} = Reader.list_projects(tmp)
+
+      assert Map.new(projects, &{&1.id, &1.json_file}) == %{
+               "win" => "draft_content.json",
+               "mac" => "draft_info.json",
+               "none" => nil
+             }
+    end
   end
 
   # ── D14: Schema-Version Handling ───────────────────────────────────────────

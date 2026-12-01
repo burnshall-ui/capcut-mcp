@@ -8,14 +8,17 @@ defmodule CapcutMcp.CapCut.PathDiscovery do
     1. `:capcut_path` application env — populated from the `CAPCUT_PATH`
        environment variable in `config/runtime.exs`.
     2. `%LOCALAPPDATA%\\CapCut\\User Data\\Projects\\com.lveditor.draft`
-       if that directory actually exists on disk.
+       if that directory actually exists on disk (Windows).
+    3. `~/Movies/CapCut/User Data/Projects/com.lveditor.draft` if that
+       directory actually exists on disk (macOS).
 
-  If neither hits, `discover/0` returns a descriptive error that callers can
+  If none hits, `discover/0` returns a descriptive error that callers can
   surface to the user verbatim — no need for the caller to re-inspect env
   vars to produce a helpful message.
   """
 
   @projects_subpath ["CapCut", "User Data", "Projects", "com.lveditor.draft"]
+  @macos_subpath ["Movies" | @projects_subpath]
 
   @doc """
   Locates the CapCut projects folder.
@@ -25,7 +28,8 @@ defmodule CapcutMcp.CapCut.PathDiscovery do
   """
   @spec discover() :: {:ok, Path.t()} | {:error, String.t()}
   def discover do
-    from_app_env() || from_localappdata() || {:error, not_found_message()}
+    from_app_env() || from_localappdata() || from_macos_default() ||
+      {:error, not_found_message()}
   end
 
   @doc """
@@ -41,6 +45,21 @@ defmodule CapcutMcp.CapCut.PathDiscovery do
 
       _ ->
         nil
+    end
+  end
+
+  @doc """
+  Returns the absolute path the macOS strategy would use, independent of
+  whether the directory exists.
+
+  Reads `HOME` via `System.get_env/1` on purpose: `System.user_home/0` is
+  resolved once at VM start and would ignore a `HOME` changed in tests.
+  """
+  @spec macos_default_candidate() :: Path.t() | nil
+  def macos_default_candidate do
+    case System.get_env("HOME") do
+      home when is_binary(home) and byte_size(home) > 0 -> Path.join([home | @macos_subpath])
+      _ -> nil
     end
   end
 
@@ -60,11 +79,21 @@ defmodule CapcutMcp.CapCut.PathDiscovery do
     end
   end
 
+  defp from_macos_default do
+    with candidate when is_binary(candidate) <- macos_default_candidate(),
+         true <- File.dir?(candidate) do
+      {:ok, candidate}
+    else
+      _ -> nil
+    end
+  end
+
   defp not_found_message do
     """
     Could not locate the CapCut projects folder. Tried:
       * Application env :capcut_path (set via CAPCUT_PATH environment variable)
       * #{localappdata_candidate() || "%LOCALAPPDATA%\\CapCut\\User Data\\Projects\\com.lveditor.draft (LOCALAPPDATA not set)"}
+      * #{macos_default_candidate() || "~/Movies/CapCut/User Data/Projects/com.lveditor.draft (HOME not set)"}
 
     Set CAPCUT_PATH to the "com.lveditor.draft" folder if CapCut is installed
     somewhere else, or install CapCut so the default location exists.

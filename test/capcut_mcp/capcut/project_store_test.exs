@@ -1,7 +1,7 @@
 defmodule CapcutMcp.CapCut.ProjectStoreTest do
   use ExUnit.Case
 
-  alias CapcutMcp.CapCut.{ManifestSchema, ProjectMeta, ProjectStore}
+  alias CapcutMcp.CapCut.{ManifestSchema, PathUtil, ProjectMeta, ProjectStore}
 
   setup %{tmp_dir: tmp} do
     project_id = "TEST-001"
@@ -141,6 +141,35 @@ defmodule CapcutMcp.CapCut.ProjectStoreTest do
   end
 
   @tag :tmp_dir
+  test "update_project writes to the draft file named in the manifest",
+       %{tmp: tmp} do
+    # A macOS-style project: only draft_info.json, and the manifest says so.
+    mac_path = Path.join(tmp, "mac_project")
+    File.mkdir_p!(mac_path)
+    File.write!(Path.join(mac_path, "draft_info.json"), Jason.encode!(%{"name" => "Mac"}))
+
+    meta_file = Path.join(tmp, "root_meta_info.json")
+    meta = meta_file |> File.read!() |> Jason.decode!()
+
+    entry = %{
+      "draft_id" => "MAC-1",
+      "draft_name" => "Mac",
+      "draft_fold_path" => mac_path,
+      "draft_json_file" => mac_path <> "/draft_info.json"
+    }
+
+    File.write!(meta_file, Jason.encode!(Map.update!(meta, "all_draft_store", &[entry | &1])))
+
+    assert {:ok, %{"name" => "Mac"}} = ProjectStore.get_project("MAC-1")
+    assert :ok = ProjectStore.update_project("MAC-1", %{"name" => "Edited"})
+
+    assert %{"name" => "Edited"} =
+             mac_path |> Path.join("draft_info.json") |> File.read!() |> Jason.decode!()
+
+    refute File.exists?(Path.join(mac_path, "draft_content.json"))
+  end
+
+  @tag :tmp_dir
   test "create_project creates directory and files" do
     assert {:ok, new_id} = ProjectStore.create_project(%{"name" => "New Project"})
     assert is_binary(new_id)
@@ -185,9 +214,11 @@ defmodule CapcutMcp.CapCut.ProjectStoreTest do
     refute String.contains?(entry["draft_root_path"], "\\")
     refute String.contains?(entry["draft_cover"], "\\")
 
-    # draft_json_file: forward-slash folder, single backslash before the filename.
-    assert String.ends_with?(entry["draft_json_file"], "\\draft_content.json")
-    assert entry["draft_json_file"] |> String.graphemes() |> Enum.count(&(&1 == "\\")) == 1
+    # draft_json_file follows the host convention (Windows: forward-slash
+    # folder, single backslash before draft_content.json; macOS: plain
+    # forward slashes to draft_info.json), and the file it names exists.
+    assert entry["draft_json_file"] == PathUtil.draft_json_file(entry["draft_fold_path"])
+    assert File.regular?(Path.join(entry["draft_fold_path"], PathUtil.draft_filename()))
 
     # Root-object root_path is forward-slash too.
     refute String.contains?(meta["root_path"], "\\")

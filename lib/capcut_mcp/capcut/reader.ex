@@ -64,7 +64,8 @@ defmodule CapcutMcp.CapCut.Reader do
           name: name,
           path: path,
           modified_at: parse_ts(draft["tm_draft_modified"]),
-          duration_ms: parse_duration(draft["tm_duration"])
+          duration_ms: parse_duration(draft["tm_duration"]),
+          json_file: draft_basename(draft["draft_json_file"])
         }
       ]
     else
@@ -108,23 +109,49 @@ defmodule CapcutMcp.CapCut.Reader do
     )
   end
 
+  @draft_files ~w(draft_content.json draft_info.json)
+
   @doc """
-  Reads `draft_content.json` for a given project folder path.
+  Returns which draft file a project folder actually uses, or `nil`.
+
+  Windows CapCut stores the timeline in `draft_content.json`, macOS CapCut in
+  `draft_info.json`, and some projects carry both. The manifest's
+  `draft_json_file` says which one CapCut itself loads, so pass its basename
+  as `preferred` (see `ProjectMeta.json_file`). It is only honoured when it
+  names one of the two known files and that file exists; otherwise
+  `draft_content.json` wins over `draft_info.json`.
+  """
+  @spec draft_file(String.t(), String.t() | nil) :: String.t() | nil
+  def draft_file(draft_path, preferred \\ nil) do
+    candidates =
+      if preferred in @draft_files,
+        do: [preferred | List.delete(@draft_files, preferred)],
+        else: @draft_files
+
+    Enum.find(candidates, &File.regular?(Path.join(draft_path, &1)))
+  end
+
+  @doc """
+  Reads the draft JSON (`draft_content.json` or `draft_info.json`, see
+  `draft_file/2`) for a given project folder path.
 
   On success the decoded draft map is returned and a
   `[:capcut_mcp, :draft, :schema_version]` telemetry event is emitted. If the
   draft's `new_version` field is missing or not in `supported_versions/0` a
   warning is logged; the call still succeeds so the caller can attempt best-effort
-  reads against newer CapCut releases.
+  reads against newer CapCut releases. Returns `{:error, :enoent}` when the
+  folder has neither file.
   """
-  @spec read_draft(String.t()) :: {:ok, map()} | {:error, term()}
-  def read_draft(draft_path) do
-    json_file = Path.join(draft_path, "draft_content.json")
-
-    with {:ok, content} <- File.read(json_file),
-         {:ok, draft} <- Jason.decode(content) do
+  @spec read_draft(String.t(), String.t() | nil) :: {:ok, map()} | {:error, term()}
+  def read_draft(draft_path, preferred \\ nil) do
+    with file when is_binary(file) <- draft_file(draft_path, preferred) || {:error, :enoent},
+         {:ok, content} <- File.read(Path.join(draft_path, file)),
+         {:ok, draft} when is_map(draft) <- Jason.decode(content) do
       emit_schema_version(draft)
       {:ok, draft}
+    else
+      {:ok, _not_an_object} -> {:error, :invalid_draft}
+      {:error, _} = error -> error
     end
   end
 
@@ -152,6 +179,14 @@ defmodule CapcutMcp.CapCut.Reader do
       %{version: version, supported: supported}
     )
   end
+
+  # `draft_json_file` holds a full path with either separator; only the file
+  # name matters (and is later checked against the two known names).
+  defp draft_basename(path) when is_binary(path) do
+    path |> String.replace("\\", "/") |> Path.basename()
+  end
+
+  defp draft_basename(_), do: nil
 
   defp parse_duration(nil), do: 0
   defp parse_duration(duration) when is_number(duration), do: duration |> trunc() |> div(1000)

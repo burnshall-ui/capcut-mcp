@@ -155,6 +155,75 @@ defmodule CapcutMcp.CapCut.BlendModesTest do
     File.write!(Path.join(mix_mode_dir, "MixMode.json"), json)
   end
 
+  describe "macOS app bundle layout" do
+    setup do
+      previous = %{
+        localappdata: System.get_env("LOCALAPPDATA"),
+        apps_path: System.get_env("CAPCUT_APPS_PATH"),
+        macos: Application.get_env(:capcut_mcp, :macos_apps_path)
+      }
+
+      on_exit(fn ->
+        restore_env("LOCALAPPDATA", previous.localappdata)
+        restore_env("CAPCUT_APPS_PATH", previous.apps_path)
+
+        if previous.macos,
+          do: Application.put_env(:capcut_mcp, :macos_apps_path, previous.macos),
+          else: Application.delete_env(:capcut_mcp, :macos_apps_path)
+      end)
+
+      System.delete_env("LOCALAPPDATA")
+      System.delete_env("CAPCUT_APPS_PATH")
+      :ok
+    end
+
+    @tag :tmp_dir
+    test "finds MixMode.json directly under the bundle's Resources folder", %{tmp_dir: tmp} do
+      resources = Path.join(tmp, "CapCut.app/Contents/Resources")
+      write_mix_mode_json(Path.join(resources, "MixMode"), "mac-effect", "mac-resource")
+      Application.put_env(:capcut_mcp, :macos_apps_path, resources)
+
+      assert {:ok, [%{name_id: "soft_light", effect_id: "mac-effect", path: path}]} =
+               BlendModes.list_modes()
+
+      assert path == Path.join([resources, "MixMode", "soft-light"])
+    end
+
+    @tag :tmp_dir
+    test "CAPCUT_APPS_PATH may point at the flat bundle layout too", %{tmp_dir: tmp} do
+      write_mix_mode_json(Path.join(tmp, "MixMode"), "flat-effect", "flat-resource")
+      System.put_env("CAPCUT_APPS_PATH", tmp)
+      Application.put_env(:capcut_mcp, :macos_apps_path, Path.join(tmp, "missing"))
+
+      assert {:ok, [%{effect_id: "flat-effect"}]} = BlendModes.list_modes()
+    end
+
+    test "error mentions macOS when nothing is configured or installed" do
+      Application.put_env(:capcut_mcp, :macos_apps_path, "/nonexistent/CapCut.app/Resources")
+
+      assert {:error, message} = BlendModes.list_modes()
+      assert message =~ "/Applications"
+    end
+  end
+
+  defp write_mix_mode_json(mix_mode_dir, effect_id, resource_id) do
+    File.mkdir_p!(mix_mode_dir)
+
+    json =
+      Jason.encode!(%{
+        "resourceList" => [
+          %{
+            "nameId" => "soft_light",
+            "effectId" => effect_id,
+            "resourceId" => resource_id,
+            "path" => "soft-light"
+          }
+        ]
+      })
+
+    File.write!(Path.join(mix_mode_dir, "MixMode.json"), json)
+  end
+
   defp restore_env(name, nil), do: System.delete_env(name)
   defp restore_env(name, value), do: System.put_env(name, value)
 end

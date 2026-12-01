@@ -1,6 +1,7 @@
 defmodule CapcutMcp.CapCut.Draft do
   @moduledoc """
-  A typed representation of CapCut's `draft_content.json` schema.
+  A typed representation of CapCut's draft schema (`draft_content.json` on
+  Windows, `draft_info.json` on macOS).
 
   CapCut persists drafts as JSON with string keys. This module provides a
   **type-safe construction path** — you build a `%Draft{}` struct and serialize

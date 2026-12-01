@@ -10,7 +10,7 @@ defmodule CapcutMcp.Tools.ReadDraftJson do
     %{
       "name" => "read_draft_json",
       "description" =>
-        "Returns the full raw draft_content.json for a CapCut project. Useful for inspecting the internal structure, debugging, and discovering clip IDs.",
+        "Returns the full raw draft JSON (draft_content.json, or draft_info.json on macOS) for a CapCut project. Useful for inspecting the internal structure, debugging, and discovering clip IDs.",
       "inputSchema" => %{
         "type" => "object",
         "properties" => %{
