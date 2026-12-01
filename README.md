@@ -12,7 +12,7 @@ Built just for fun in a "crazy" language. Elixir/OTP with GenServers, supervisio
 
 ## What it does
 
-Claude gets 15 tools to work with your CapCut projects:
+Claude gets 19 tools to work with your CapCut projects:
 
 **Read & Inspect**
 
@@ -23,11 +23,12 @@ Claude gets 15 tools to work with your CapCut projects:
 | `get_timeline` | See all tracks, clips, and their timecodes |
 | `read_draft_json` | Return the full raw project JSON for debugging |
 
-**Create & Add**
+**Create, Remove & Add**
 
 | Tool | What Claude can do |
 |------|--------------------|
 | `create_project` | Create a new empty draft (custom size/FPS) |
+| `remove_project` | Delete a draft (list entry + folder, or only the entry) |
 | `add_text` | Add a text overlay at a specific time |
 | `add_clip` | Add a video or audio file to the timeline (validates file exists) |
 
@@ -43,6 +44,14 @@ Claude gets 15 tools to work with your CapCut projects:
 | `move_clip` | Reposition a clip on the timeline |
 | `trim_clip` | Set source in/out points and timeline duration |
 | `remove_clip` | Remove a clip by its segment ID |
+| `set_clip_keyframe` | Animate position, scale, rotation, opacity, colour or volume over time (one call per keyframe) |
+
+**Text Animations**
+
+| Tool | What Claude can do |
+|------|--------------------|
+| `add_text_animation` | Give a text clip an intro/outro (fade, slide, blur, typewriter) |
+| `list_text_animations` | List the available animations and their default lengths |
 
 Example prompts once connected:
 - "List my CapCut projects"
@@ -52,15 +61,18 @@ Example prompts once connected:
 - "Set the screen recording clip to Screen blend mode"
 - "Move clip X to 5 seconds and set its opacity to 0.8"
 - "Mute the video on track 2 and loop the mascot clip"
+- "Fade the title in and let it fade out at the end"
+- "Let the logo slide up from below the frame during the first half second"
 
 ## Requirements
 
-- Windows (CapCut stores projects in `%LOCALAPPDATA%\CapCut\`)
-- [Erlang/OTP 28](https://www.erlang.org/downloads) installed
-- Elixir 1.19+ (see [Installation](#installation))
+- **Windows** (projects in `%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft`) or **macOS** (projects in `~/Movies/CapCut/User Data/Projects/com.lveditor.draft`)
+- [Erlang/OTP 28](https://www.erlang.org/downloads) and Elixir 1.19+ (see [Installation](#installation))
 - CapCut desktop app installed
 
 ## Installation
+
+### Windows
 
 **1. Install Erlang OTP** (if not already installed):
 ```bash
@@ -81,95 +93,103 @@ Expand-Archive "$env:USERPROFILE\elixir.zip" -DestinationPath "$env:USERPROFILE\
 )
 ```
 
-**3. Clone and build:**
+### macOS
+
+```bash
+brew install elixir
+```
+
+### Both: clone and build
+
 ```bash
 git clone https://github.com/burnshall-ui/capcut-mcp.git
 cd capcut-mcp
 mix deps.get
-mix compile
 ```
 
-**4. Smoke test:**
+Then build the **release** -- the recommended way to run the server. It starts in about a second, never recompiles, and several instances can run side by side (MCP clients sometimes start two). Re-run it after every `git pull`.
+
 ```bash
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | mix run --no-halt
+# macOS / Linux
+MIX_ENV=prod mix release --overwrite
+```
+```powershell
+# Windows (PowerShell)
+$env:MIX_ENV="prod"; mix release --overwrite; Remove-Item Env:MIX_ENV
 ```
 
-Expected: a JSON response with `"name":"capcut-mcp"`.
+The start scripts `start-mcp.sh` (macOS) and `start-mcp.bat` (Windows) use the release if it exists and otherwise fall back to `mix run --no-halt`. Without a release, run `mix compile` once first so the first start doesn't print compiler output where the client expects JSON.
+
+**Smoke test** (macOS; on Windows pipe into `start-mcp.bat`):
+```bash
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | ./start-mcp.sh
+```
+
+Expected: a JSON response with `"name":"capcut-mcp"`, and the server exits once the input ends.
 
 ## Connecting to Claude
 
-### Claude Code
-
-Create (or edit) `.claude/settings.json` in the project root:
-
-```json
-{
-  "mcpServers": {
-    "capcut": {
-      "command": "mix",
-      "args": ["run", "--no-halt"],
-      "cwd": "C:/Users/<you>/Desktop/kram/capcut-mcp",
-      "env": {
-        "PATH": "C:\\Program Files\\Erlang OTP\\bin;C:\\Users\\<you>\\elixir\\bin"
-      }
-    }
-  }
-}
-```
-
-Restart Claude Code -- the `capcut` tools appear automatically.
+Point your MCP client at the start script. Neither script needs editing -- they find the project folder from their own location.
 
 ### Claude Desktop
 
-Claude Desktop ignores the `cwd` config field on Windows, so `mix run` wouldn't find `mix.exs`. The fix is a small wrapper script that changes into the project directory first.
-
-The repo ships a `start-mcp.bat` that does exactly that. Edit it to point at your Elixir installation if it differs from the default:
-
-```bat
-@echo off
-cd /d "C:\Users\<you>\Desktop\kram\capcut-mcp"
-"C:\Users\<you>\elixir\bin\mix.bat" run --no-halt
-```
-
-Then add it to `%APPDATA%\Claude\claude_desktop_config.json`:
+Add the server to `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\`, macOS: `~/Library/Application Support/Claude/`):
 
 ```json
 {
   "mcpServers": {
     "capcut": {
-      "command": "C:\\Users\\<you>\\Desktop\\kram\\capcut-mcp\\start-mcp.bat"
+      "command": "C:\\Users\\<you>\\capcut-mcp\\start-mcp.bat"
     }
   }
 }
 ```
 
-Restart Claude Desktop.
+On macOS use `"command": "/Users/<you>/capcut-mcp/start-mcp.sh"`. Restart Claude Desktop.
+
+### Claude Code
+
+```bash
+# macOS
+claude mcp add capcut -- /Users/<you>/capcut-mcp/start-mcp.sh
+
+# Windows (cmd /c lets Claude Code run the .bat file)
+claude mcp add capcut -- cmd /c C:\Users\<you>\capcut-mcp\start-mcp.bat
+```
+
+Or check it into a project as `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "capcut": {
+      "command": "/Users/<you>/capcut-mcp/start-mcp.sh"
+    }
+  }
+}
+```
+
+**Tip:** close a project in CapCut before Claude edits it. CapCut keeps an open project in memory and can overwrite Claude's changes when it saves.
 
 ## Configuration
 
-`CapcutMcp.CapCut.PathDiscovery` auto-discovers the CapCut projects folder on boot. It checks, in order:
+`CapcutMcp.CapCut.PathDiscovery` auto-discovers the CapCut projects folder. It checks, in order:
 
 1. The `CAPCUT_PATH` environment variable
-2. `%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft` — the standard Windows install path
+2. `%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft` -- the standard Windows location
+3. `~/Movies/CapCut/User Data/Projects/com.lveditor.draft` -- the standard macOS location
 
-If neither resolves to an existing directory, the server still boots. The first tool call that needs disk access returns a descriptive error listing what was tried, so Claude can relay it back to you verbatim.
+If none resolves to an existing directory, the server still boots. The first tool call that needs disk access returns a descriptive error listing what was tried, so Claude can relay it back to you verbatim.
 
-Override the discovered path (e.g. for a portable install) with `CAPCUT_PATH`:
+Override the discovered path (e.g. for a portable install) with `CAPCUT_PATH`, for example in the `env` block of the MCP config:
 
-```bash
-CAPCUT_PATH="D:\CapCut\Projects\com.lveditor.draft" mix run --no-halt
+```json
+"env": { "CAPCUT_PATH": "D:\\CapCut\\Projects\\com.lveditor.draft" }
 ```
 
-Blend mode discovery reads CapCut's local app resources from:
-```text
-C:\Users\<you>\AppData\Local\CapCut\Apps
-```
+Blend mode discovery reads `MixMode.json` from CapCut's app resources: on Windows from `%LOCALAPPDATA%\CapCut\Apps\<newest version>\Resources\MixMode`, on macOS from `/Applications/CapCut.app/Contents/Resources/MixMode`. If CapCut lives elsewhere, set `CAPCUT_APPS_PATH` to the `Apps` folder (Windows) or the bundle's `Resources` folder (macOS). Only `set_clip_blend_mode` needs this.
 
-Usually you do not need to configure this manually on Windows because it is derived from `%LOCALAPPDATA%`.
-If your CapCut installation lives elsewhere, override it with `CAPCUT_APPS_PATH`:
-```bash
-CAPCUT_APPS_PATH="D:\PortableApps\CapCut\Apps" mix run --no-halt
-```
+Windows CapCut stores a project's timeline in `draft_content.json`, macOS CapCut in `draft_info.json`. The server reads and writes whichever file the project list (`root_meta_info.json`) names for that project.
 
 ## Architecture
 
@@ -177,25 +197,27 @@ CAPCUT_APPS_PATH="D:\PortableApps\CapCut\Apps" mix run --no-halt
 Claude (stdin/stdout JSON-RPC 2.0)
   └── MCP.Server          GenServer -- stdin loop, dispatches messages
         └── MCP.Dispatcher  Pure -- routes tool calls by name
-              └── Tools.*       Pure -- one module per tool (15 tools)
+              └── Tools.*       Pure -- one module per tool (19 tools)
                     ├── TimelineHelper   Shared -- segment lookup, validation, UUID
                     ├── BlendModes       ETS-cached -- discovers CapCut MixMode resources
                     └── ProjectStore     GenServer -- project cache + disk I/O
-                          ├── PathDiscovery  Pure -- resolves projects root (env / LOCALAPPDATA)
-                          ├── Reader         Pure -- reads JSON files
+                          ├── PathDiscovery  Pure -- resolves projects root (env / LOCALAPPDATA / ~/Movies)
+                          ├── Reader         Pure -- reads JSON files, picks the draft file
                           └── Writer         Pure -- writes JSON files (atomic + backup)
 ```
 
 OTP supervision tree:
 ```text
 CapcutMcp.Application
-  ├── CapCut.ProjectStore  (permanent)
-  └── MCP.Server           (permanent)
+  ├── CapCut.ProjectStore      (permanent)
+  └── MCP.Supervisor           (rest_for_one)
+        ├── MCP.Server         (permanent)
+        └── MCP.StdinReader    (transient)
 ```
 
-If either process crashes, the supervisor restarts it automatically. The `ProjectStore` caches parsed project JSON in memory with read-through loading -- both reads and writes auto-populate the cache on miss, so a GenServer restart is transparent. `BlendModes` caches `MixMode.json` in an ETS table after the first read.
+If a process crashes, its supervisor restarts it. When the client closes stdin, the server stops the whole VM cleanly (exit status 0). The `ProjectStore` caches parsed project JSON in ETS with read-through loading; a cached draft is only used while its file on disk is unchanged, so edits saved in CapCut are picked up instead of being overwritten. `BlendModes` caches `MixMode.json` in an ETS table after the first read.
 
-Every write to `draft_content.json` creates a `.bak` backup and uses an atomic rename (write `.tmp` -> rename) to prevent corruption if the process is killed mid-write.
+Every write to a draft file or to `root_meta_info.json` first copies the old version to `.bak` and uses an atomic rename (write `.tmp` -> rename) to prevent corruption if the process is killed mid-write. `create_project` never reuses an existing folder and refuses to touch a project list it cannot parse.
 
 ## Observability
 
@@ -215,13 +237,15 @@ Emitted events:
 | `[:capcut_mcp, :draft, :schema_version]`           | `:count` (always `1`)               | `:version` (`String.t()` \| `nil`), `:supported` (`boolean`) |
 | `[:capcut_mcp, :meta, :rejected]`                  | `:count` (always `1`)               | `:reason` (`:path_outside_root`), `:path` (`String.t()`) |
 
-A default log handler in `CapcutMcp.Telemetry` is attached on boot and prints one line per tool call, e.g.:
+A default log handler in `CapcutMcp.Telemetry` is attached on boot and prints one line per tool call to **stderr** (stdout belongs to the protocol), e.g.:
 
 ```text
-12:34:56.789 [info] tool=add_text request_id=42 result=ok duration=8.24ms
+12:34:56.789 [info] request_id=42 tool=add_text result=ok duration=8.24ms
 ```
 
-`Logger.metadata` is populated early in the pipeline (`mcp_request_id`, `mcp_method`, `tool`, `request_id`), so every log line further down the stack — including inside individual tools — is filterable by request.
+Claude Desktop collects stderr in its MCP log (`mcp-server-capcut.log` in Claude's `logs` folder). `Logger.metadata` is populated early in the pipeline (`request_id`, and `tool` inside a tool call), so every log line further down the stack -- including inside individual tools -- is tagged with its request.
+
+Errors raised by a tool ("Segment not found", "Invalid start_ms") are returned as a normal result with `isError: true`, so Claude sees the message and can correct its call. Unknown tools and missing or malformed arguments are JSON-RPC errors.
 
 `[:capcut_mcp, :draft, :schema_version]` fires on every successful `read_draft` and additionally triggers a `Logger.warning` when the draft's `new_version` field is missing or not in `CapcutMcp.CapCut.Reader.supported_versions/0` — the server still reads the draft, it just flags that the on-disk schema is untested.
 
@@ -264,6 +288,9 @@ mix coveralls.html     # full HTML report
 # Format check
 mix format --check-formatted
 
+# Build the release used by the start scripts
+MIX_ENV=prod mix release --overwrite
+
 # Run with a custom CapCut path
 CAPCUT_PATH="C:/path/to/projects" mix run --no-halt
 
@@ -276,7 +303,11 @@ iex -S mix run --no-halt
 - **Export/render** -- not possible via this server (CapCut has no CLI for export; only UI automation could do it)
 - **Cloud projects** -- only local drafts are accessible
 - **Effects and templates** -- can reference CapCut's built-in effect IDs but can't create new ones; the exact IDs vary by CapCut version
-- **CapCut format changes** -- CapCut updates may change the JSON schema; tested against v8.3.0
+- **Open projects** -- CapCut can overwrite changes to a project that is open in its editor when it saves; close the project first
+- **Media length** -- `add_clip` does not read the file's real length; the clip length you give (default 5 s) is also stored as the source length
+- **Keyframes and text animations** -- follow the JSON that [pyCapCut](https://github.com/GuanYixuan/pyCapCut) writes; not yet verified in a real CapCut install
+- **macOS** -- reading and editing existing projects is supported; whether CapCut for macOS opens projects created by `create_project` is untested (the project-list schema was captured on Windows)
+- **CapCut format changes** -- CapCut updates may change the JSON schema; tested against v8.3.0 on Windows
 
 ## Tech Stack
 
@@ -285,6 +316,11 @@ iex -S mix run --no-halt
 - **:telemetry** -- structured events for every tool call
 - **Credo** (`--strict`) -- zero issues
 - **Dialyzer** (`:underspecs`, `:error_handling`, `:unknown`) -- zero warnings
-- **ExUnit** -- 164 tests + 12 `stream_data` property tests + 6 doctests (incl. JSON-RPC integration tests with telemetry assertions on tools + cache + blend-modes + schema-version + meta-rejected events, path-discovery fallbacks, a boundary fuzz test that hammers every registered tool with random `StreamData.term()` arguments, and timeline-mutation invariants like `update_segment` roundtrip, `ensure_timerange` idempotency and `insert_segment` count preservation)
+- **ExUnit** -- 255 tests + 15 `stream_data` property tests + 12 doctests (incl. JSON-RPC integration tests with telemetry assertions on tools + cache + blend-modes + schema-version + meta-rejected events, path-discovery fallbacks, a boundary fuzz test that hammers every registered tool with random `StreamData.term()` arguments, timeline-mutation invariants like `update_segment` roundtrip, `ensure_timerange` idempotency and `insert_segment` count preservation, and a latin1-stdio regression test for the UTF-8 transport)
 - **StreamData** -- property-based tests for `TimelineHelper` (UUID format, segment roundtrip, track insertion invariants, `validate_timing` domain) and for the `tools/call` request boundary (no random payload may crash the dispatcher)
-- **ExCoveralls** -- ~88% line coverage on application code (remaining gaps are the stdin-loop I/O layer and a few lazy disk helpers)
+- **ExCoveralls** -- ~90% line coverage on application code (remaining gaps are the stdin-loop I/O layer and a few lazy disk helpers)
+
+## Credits
+
+- Text animation IDs and the keyframe/animation JSON layout come from [pyCapCut](https://github.com/GuanYixuan/pyCapCut).
+- The fork [MadeByAdi/capcut-mcp-full](https://github.com/MadeByAdi/capcut-mcp-full) found the stdio encoding bug and the missing `clip` object on text; its work on macOS support, the release setup, keyframes and text animations was adapted here.
