@@ -59,8 +59,8 @@ defmodule CapcutMcp.Tools.ToolArgs do
 
   Used at the outermost tool boundary where JSON payloads can smuggle strings,
   atoms, maps, or `nil` into numeric slots. Callers `with`-propagate the
-  `{:error, _}` into the normal tool-error path so the dispatcher can surface
-  it as JSON-RPC `-32602` instead of crashing the server.
+  `{:error, _}` into the normal tool-error path so the dispatcher can return
+  it as a tool result with `isError: true` instead of crashing the server.
 
   ## Examples
 

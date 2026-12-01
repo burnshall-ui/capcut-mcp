@@ -113,7 +113,9 @@ defmodule CapcutMcp.MCP.DispatcherInvalidArgsTest do
       {:ok, decoded} = Protocol.decode_message(msg)
       response = Dispatcher.dispatch(decoded)
 
-      assert {:ok, %{"error" => %{"code" => -32_602, "message" => body}}} = Jason.decode(response)
+      assert {:ok, %{"result" => %{"isError" => true, "content" => [%{"text" => body}]}}} =
+               Jason.decode(response)
+
       assert body =~ "Expected number"
     end
 
@@ -126,7 +128,9 @@ defmodule CapcutMcp.MCP.DispatcherInvalidArgsTest do
       {:ok, decoded} = Protocol.decode_message(msg)
       response = Dispatcher.dispatch(decoded)
 
-      assert {:ok, %{"error" => %{"code" => -32_602, "message" => body}}} = Jason.decode(response)
+      assert {:ok, %{"result" => %{"isError" => true, "content" => [%{"text" => body}]}}} =
+               Jason.decode(response)
+
       assert body =~ "fps"
     end
   end

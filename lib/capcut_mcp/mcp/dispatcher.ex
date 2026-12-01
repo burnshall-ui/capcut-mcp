@@ -46,6 +46,7 @@ defmodule CapcutMcp.MCP.Dispatcher do
     TrimClip
   ]
 
+  @version Mix.Project.config()[:version]
   @tool_definitions Enum.map(@tools, & &1.definition())
   @tool_by_name Map.new(@tools, fn mod -> {mod.definition()["name"], mod} end)
 
@@ -54,13 +55,18 @@ defmodule CapcutMcp.MCP.Dispatcher do
     Protocol.encode_response(id, %{
       "protocolVersion" => "2024-11-05",
       "capabilities" => %{"tools" => %{}},
-      "serverInfo" => %{"name" => "capcut-mcp", "version" => "0.1.0"}
+      "serverInfo" => %{"name" => "capcut-mcp", "version" => @version}
     })
   end
 
   def dispatch(%{"method" => method})
       when method in ["notifications/initialized", "notifications/cancelled"] do
     nil
+  end
+
+  # Liveness check some clients send; the spec requires an empty result.
+  def dispatch(%{"method" => "ping", "id" => id}) do
+    Protocol.encode_response(id, %{})
   end
 
   def dispatch(%{"method" => "tools/list", "id" => id}) do
@@ -92,10 +98,15 @@ defmodule CapcutMcp.MCP.Dispatcher do
 
   # Executes the tool, encodes the response, and returns a
   # `{response, stop_metadata}` pair as expected by `:telemetry.span/3`.
+  #
+  # Calls that never reach a tool (unknown tool, missing or malformed
+  # arguments) are JSON-RPC errors. Errors *from* a tool ("Segment not found",
+  # "Invalid start_ms") are a normal result with `isError: true`, as the MCP
+  # spec asks, so the model sees the message and can correct its call.
   defp run_and_encode(id, name, args) do
     case run_tool(name, args) do
       {:ok, text} ->
-        {Protocol.encode_response(id, %{"content" => [%{"type" => "text", "text" => text}]}),
+        {Protocol.encode_response(id, tool_result(text, false)),
          %{tool: name, request_id: id, result: :ok}}
 
       {:error, :tool_not_found} ->
@@ -110,14 +121,16 @@ defmodule CapcutMcp.MCP.Dispatcher do
         {Protocol.encode_error(id, -32_602, msg),
          %{tool: name, request_id: id, result: :error, reason: :invalid_arguments}}
 
-      {:error, reason} when is_binary(reason) ->
-        {Protocol.encode_error(id, -32_602, reason),
-         %{tool: name, request_id: id, result: :error, reason: reason}}
-
       {:error, reason} ->
-        {Protocol.encode_error(id, -32_602, inspect(reason)),
+        message = if is_binary(reason), do: reason, else: inspect(reason)
+
+        {Protocol.encode_response(id, tool_result(message, true)),
          %{tool: name, request_id: id, result: :error, reason: reason}}
     end
+  end
+
+  defp tool_result(text, error?) do
+    %{"content" => [%{"type" => "text", "text" => text}], "isError" => error?}
   end
 
   defp run_tool(name, args) do
