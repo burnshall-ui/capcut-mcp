@@ -132,6 +132,31 @@ defmodule CapcutMcp.MCP.DispatcherIntegrationTest do
   end
 
   @tag :tmp_dir
+  test "successful tools/call results carry isError: false" do
+    msg =
+      ~s({"jsonrpc":"2.0","id":8,"method":"tools/call",) <>
+        ~s("params":{"name":"list_projects","arguments":{}}})
+
+    assert %{"result" => %{"isError" => false, "content" => [_ | _]}} = dispatch(msg)
+  end
+
+  @tag :tmp_dir
+  test "ping gets an empty result" do
+    assert %{"id" => 9, "result" => result} =
+             dispatch(~s({"jsonrpc":"2.0","id":9,"method":"ping"}))
+
+    assert result == %{}
+  end
+
+  @tag :tmp_dir
+  test "initialize reports the project version" do
+    assert %{"result" => %{"serverInfo" => %{"version" => version}}} =
+             dispatch(~s({"jsonrpc":"2.0","id":10,"method":"initialize"}))
+
+    assert version == Mix.Project.config()[:version]
+  end
+
+  @tag :tmp_dir
   test "unknown method returns -32601 Method not found" do
     msg = ~s({"jsonrpc":"2.0","id":99,"method":"does/not/exist"})
     response = dispatch(msg)
@@ -200,7 +225,7 @@ defmodule CapcutMcp.MCP.DispatcherIntegrationTest do
   end
 
   @tag :tmp_dir
-  test "tools/call with tool-level error surfaces as -32602 and reason string" do
+  test "tools/call with tool-level error is a result with isError, not a JSON-RPC error" do
     attach_tool_events()
 
     msg =
@@ -209,8 +234,14 @@ defmodule CapcutMcp.MCP.DispatcherIntegrationTest do
 
     response = dispatch(msg)
 
-    assert %{"id" => 6, "error" => %{"code" => -32_602, "message" => message}} = response
-    assert message =~ "not found"
+    refute Map.has_key?(response, "error")
+
+    assert %{
+             "id" => 6,
+             "result" => %{"isError" => true, "content" => [%{"type" => "text", "text" => text}]}
+           } = response
+
+    assert text =~ "not found"
 
     assert_receive {[:capcut_mcp, :tool, :execute, :stop], _measurements,
                     %{tool: "get_project", result: :error, reason: reason}}

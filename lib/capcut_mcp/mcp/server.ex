@@ -55,8 +55,14 @@ defmodule CapcutMcp.MCP.Server do
          response when not is_nil(response) <- Dispatcher.dispatch(msg) do
       IO.puts(:stdio, response)
     else
-      {:error, _} -> IO.puts(:stdio, Protocol.encode_error(nil, -32_700, "Parse error"))
-      nil -> :ok
+      {:error, :invalid_jsonrpc} ->
+        IO.puts(:stdio, Protocol.encode_error(nil, -32_600, "Invalid Request"))
+
+      {:error, _} ->
+        IO.puts(:stdio, Protocol.encode_error(nil, -32_700, "Parse error"))
+
+      nil ->
+        :ok
     end
 
     Logger.reset_metadata()
