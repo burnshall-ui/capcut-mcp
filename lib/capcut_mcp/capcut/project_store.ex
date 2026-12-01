@@ -8,6 +8,10 @@ defmodule CapcutMcp.CapCut.ProjectStore do
   this process, so only the server can mutate it; the outside world can only
   read.
 
+  A cached draft is only served while the draft file on disk is unchanged
+  (same file, size and modification time). When CapCut saves the project,
+  the next lookup reloads it, so MCP writes never build on an outdated copy.
+
   ## Telemetry
 
   Every cache operation emits one of:
@@ -246,14 +250,19 @@ defmodule CapcutMcp.CapCut.ProjectStore do
   # defensive rescue needed. If the `ProjectStore` is not running at all,
   # `get_project/1`'s fallback `GenServer.call` will surface that as a clean
   # `:noproc` error, which is the correct signal.
+  #
+  # A cached draft is only used while its file on disk is unchanged (see
+  # `draft_stamp/2`). Once CapCut saves the project, the entry counts as a
+  # miss and the draft is reloaded — otherwise the next MCP write would be
+  # based on the old copy and silently undo the user's edits in CapCut.
   @spec cache_lookup(String.t()) :: {:ok, Path.t(), ProjectMeta.t(), map()} | :miss
   defp cache_lookup(id) do
-    case :ets.lookup(@table, id) do
-      [{^id, path, meta, draft}] ->
-        emit_cache_event(:hit, %{id: id})
-        {:ok, path, meta, draft}
-
-      [] ->
+    with [{^id, path, meta, draft, stamp}] <- :ets.lookup(@table, id),
+         ^stamp <- draft_stamp(path, meta) do
+      emit_cache_event(:hit, %{id: id})
+      {:ok, path, meta, draft}
+    else
+      _ ->
         emit_cache_event(:miss, %{id: id})
         :miss
     end
@@ -262,7 +271,21 @@ defmodule CapcutMcp.CapCut.ProjectStore do
   @spec cache_put(String.t(), Path.t(), ProjectMeta.t(), map(), :load | :update | :create) :: true
   defp cache_put(id, path, meta, draft, reason) do
     emit_cache_event(:write, %{id: id, reason: reason})
-    :ets.insert(@table, {id, path, meta, draft})
+    :ets.insert(@table, {id, path, meta, draft, draft_stamp(path, meta)})
+  end
+
+  # Which draft file, its size and its modification time (whole seconds).
+  # Cheap enough for every lookup; a save by CapCut changes it.
+  @spec draft_stamp(Path.t(), ProjectMeta.t()) ::
+          {String.t(), non_neg_integer(), integer()} | nil
+  defp draft_stamp(path, %ProjectMeta{json_file: json_file}) do
+    with file when is_binary(file) <- Reader.draft_file(path, json_file),
+         {:ok, %File.Stat{size: size, mtime: mtime}} <-
+           File.stat(Path.join(path, file), time: :posix) do
+      {file, size, mtime}
+    else
+      _ -> nil
+    end
   end
 
   defp emit_cache_event(kind, metadata) do
