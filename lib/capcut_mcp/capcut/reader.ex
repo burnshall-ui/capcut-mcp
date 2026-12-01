@@ -142,7 +142,8 @@ defmodule CapcutMcp.CapCut.Reader do
   reads against newer CapCut releases. Returns `{:error, :enoent}` when the
   folder has neither file.
   """
-  @spec read_draft(String.t(), String.t() | nil) :: {:ok, map()} | {:error, term()}
+  @spec read_draft(String.t(), String.t() | nil) ::
+          {:ok, map()} | {:error, File.posix() | :invalid_draft | Jason.DecodeError.t()}
   def read_draft(draft_path, preferred \\ nil) do
     with file when is_binary(file) <- draft_file(draft_path, preferred) || {:error, :enoent},
          {:ok, content} <- File.read(Path.join(draft_path, file)),
