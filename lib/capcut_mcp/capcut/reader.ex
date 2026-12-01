@@ -35,20 +35,30 @@ defmodule CapcutMcp.CapCut.Reader do
   @supported_versions ~w(163.0.0 164.0.0)
 
   @doc "Reads all project metadata from root_meta_info.json"
-  @spec list_projects(String.t()) :: {:ok, [ProjectMeta.t()]} | {:error, term()}
+  @spec list_projects(String.t()) ::
+          {:ok, [ProjectMeta.t()]}
+          | {:error, File.posix() | :invalid_root_meta | Jason.DecodeError.t()}
   def list_projects(root_path) do
     meta_file = Path.join(root_path, "root_meta_info.json")
 
     with {:ok, content} <- File.read(meta_file),
-         {:ok, data} <- Jason.decode(content) do
+         {:ok, %{} = data} <- Jason.decode(content) do
       expanded_root = Path.expand(root_path)
 
       projects =
-        data
-        |> Map.get("all_draft_store", [])
-        |> Enum.flat_map(&decode_entry(&1, expanded_root))
+        case data["all_draft_store"] do
+          entries when is_list(entries) ->
+            Enum.flat_map(entries, &decode_entry(&1, expanded_root))
+
+          _ ->
+            []
+        end
 
       {:ok, projects}
+    else
+      # Valid JSON but not an object: treat like a broken file, don't crash.
+      {:ok, _} -> {:error, :invalid_root_meta}
+      {:error, _} = error -> error
     end
   end
 

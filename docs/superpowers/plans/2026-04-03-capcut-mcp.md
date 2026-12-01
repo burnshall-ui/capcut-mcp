@@ -51,7 +51,7 @@
 - [ ] **Step 1: Initialize mix project inside existing directory**
 
 ```bash
-cd "C:/Users/tspor/Desktop/kram/capcut-mcp"
+cd "C:/Users/<you>/Desktop/kram/capcut-mcp"
 mix new . --app capcut_mcp
 ```
 
@@ -99,7 +99,7 @@ config :capcut_mcp,
   capcut_path:
     System.get_env(
       "CAPCUT_PATH",
-      "C:/Users/tspor/AppData/Local/CapCut/User Data/Projects/com.lveditor.draft"
+      "C:/Users/<you>/AppData/Local/CapCut/User Data/Projects/com.lveditor.draft"
     )
 ```
 
@@ -1437,7 +1437,7 @@ Append to `test/capcut_mcp/tools/tools_test.exs`:
   test "AddClip.execute adds a video segment", %{project_id: id} do
     assert {:ok, msg} = AddClip.execute(%{
       "project_id" => id,
-      "file_path" => "C:/Users/tspor/Videos/test.mp4",
+      "file_path" => "C:/Users/<you>/Videos/test.mp4",
       "start_ms" => 0,
       "duration_ms" => 5000
     })
@@ -1451,7 +1451,7 @@ Append to `test/capcut_mcp/tools/tools_test.exs`:
   test "AddClip.execute detects audio files by extension", %{project_id: id} do
     assert {:ok, msg} = AddClip.execute(%{
       "project_id" => id,
-      "file_path" => "C:/Users/tspor/Music/track.mp3",
+      "file_path" => "C:/Users/<you>/Music/track.mp3",
       "start_ms" => 0,
       "duration_ms" => 3000
     })
@@ -1773,7 +1773,7 @@ config :capcut_mcp,
   capcut_path:
     System.get_env(
       "CAPCUT_PATH",
-      "C:/Users/tspor/AppData/Local/CapCut/User Data/Projects/com.lveditor.draft"
+      "C:/Users/<you>/AppData/Local/CapCut/User Data/Projects/com.lveditor.draft"
     )
 ```
 
@@ -1791,7 +1791,7 @@ mkdir -p .claude
     "capcut": {
       "command": "mix",
       "args": ["run", "--no-halt"],
-      "cwd": "C:/Users/tspor/Desktop/kram/capcut-mcp"
+      "cwd": "C:/Users/<you>/Desktop/kram/capcut-mcp"
     }
   }
 }
@@ -1835,7 +1835,7 @@ Edit `%APPDATA%\Claude\claude_desktop_config.json` — add `capcut` to `mcpServe
     "capcut": {
       "command": "mix",
       "args": ["run", "--no-halt"],
-      "cwd": "C:/Users/tspor/Desktop/kram/capcut-mcp"
+      "cwd": "C:/Users/<you>/Desktop/kram/capcut-mcp"
     }
   }
 }

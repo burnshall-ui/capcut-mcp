@@ -50,6 +50,18 @@ defmodule CapcutMcp.CapCut.ReaderTest do
   end
 
   @tag :tmp_dir
+  test "list_projects returns an error instead of raising on odd JSON shapes",
+       %{tmp_dir: tmp} do
+    meta_file = Path.join(tmp, "root_meta_info.json")
+
+    File.write!(meta_file, "[1, 2]")
+    assert {:error, :invalid_root_meta} = Reader.list_projects(tmp)
+
+    File.write!(meta_file, ~s({"all_draft_store": 5}))
+    assert {:ok, []} = Reader.list_projects(tmp)
+  end
+
+  @tag :tmp_dir
   test "read_draft returns parsed map", %{tmp_dir: tmp} do
     draft = %{
       "id" => "test-id",
