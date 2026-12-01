@@ -17,7 +17,22 @@ defmodule CapcutMcp.MixProject do
         plt_local_path: "priv/plts",
         plt_core_path: "priv/plts"
       ],
-      test_coverage: [tool: ExCoveralls]
+      test_coverage: [tool: ExCoveralls],
+      releases: releases()
+    ]
+  end
+
+  # A release is the recommended way to run the server for MCP clients: it
+  # starts in a fraction of a second, never recompiles and never takes the
+  # `_build` lock, so a client that starts two instances at once does not
+  # make them wait on each other (a classic cause of "connected, but the first
+  # tool call times out"). Build it with `MIX_ENV=prod mix release`.
+  defp releases do
+    [
+      capcut_mcp: [
+        include_executables_for: [:unix, :windows],
+        applications: [capcut_mcp: :permanent]
+      ]
     ]
   end
 

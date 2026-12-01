@@ -64,8 +64,16 @@ defmodule CapcutMcp.MCP.Server do
   end
 
   def handle_info(:eof, state) do
+    # The client closed stdin: that is its signal to shut the server down.
+    # Stop the whole VM. `{:stop, :normal, state}` only ended this process:
+    # the supervisor restarted it together with the reader, the reader hit
+    # EOF again, and after a few rounds the app died while `mix run --no-halt`
+    # kept the VM alive — a leftover process after every session. In a
+    # release the same loop ends in a crash dump. System.stop/1 runs all
+    # shutdown callbacks and exits with status 0.
     Logger.info("stdin closed — shutting down")
-    {:stop, :normal, state}
+    System.stop(0)
+    {:noreply, state}
   end
 
   def handle_info({:stdin_error, reason}, state) do
