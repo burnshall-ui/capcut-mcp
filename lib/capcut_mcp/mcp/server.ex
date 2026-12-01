@@ -15,8 +15,37 @@ defmodule CapcutMcp.MCP.Server do
 
   @impl true
   def init(_opts) do
+    configure_stdio()
     Logger.info("CapCut MCP Server started — waiting for messages on stdin")
     {:ok, %{}}
+  end
+
+  @doc """
+  Pins the stdio device to UTF-8.
+
+  Under `-noshell` (both `mix run` and a release) the BEAM picks the stdio
+  encoding from the locale. MCP clients often start the server with a minimal
+  environment and no `LANG`, so stdio ends up as `latin1`. On a `latin1` device
+  `IO.puts/2` turns every codepoint above 255 into the literal text `\\x{2022}`,
+  which is not a valid JSON escape, and the client drops the whole response
+  ("Bad escaped character in JSON"). Every response containing "•", "→", "—"
+  or an accented project name was affected.
+
+  Setting the encoding explicitly makes the transport behave the same with or
+  without a UTF-8 locale. `IO.puts/2` and `IO.read/2` stay correct in both
+  cases — unlike `IO.binwrite/2`/`IO.binread/2`, which only work on a `latin1`
+  device and garble output (or fail to read non-ASCII input) on a UTF-8 one.
+  """
+  @spec configure_stdio(atom() | pid()) :: :ok
+  def configure_stdio(device \\ :standard_io) do
+    case :io.setopts(device, encoding: :unicode) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("Could not switch stdio to UTF-8: #{inspect(reason)}")
+        :ok
+    end
   end
 
   @impl true
